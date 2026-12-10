@@ -507,13 +507,9 @@ class TilePrefsActivity : Activity() {
             dismiss()
         }
 
-    /** Кнопка «перезагрузки» в стиле меню: стеклянная плашка с иконкой синхронизации. */
+    /** Кнопка перезапуска ритма: такая же стеклянная плашка, без иконки (иконка уезжала к краю). */
     private fun buildRestartButton(): TextView =
         buildGlassButton("Перезапустить ритм", colAccent) { restartRhythm() }
-            .apply {
-                setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_sync, 0, 0, 0)
-                compoundDrawablePadding = dp(8)
-            }
 
     /**
      * Перезапуск вендорной ритмичной подсветки без root:
