@@ -36,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,6 +119,8 @@ class TilePrefsActivity : Activity() {
     private lateinit var panelRef: View
     private lateinit var scrimRef: View
     private lateinit var ringRef: HaloRingView
+    private var syncBtnRef: ImageView? = null
+    private var restartJob: Job? = null
     private var dismissing = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -264,6 +267,7 @@ class TilePrefsActivity : Activity() {
             ringRef.pulse()
             startForegroundService(Intent(this, LightService::class.java))
         }, LinearLayout.LayoutParams(matchP, dp(60)))
+        buttons.addView(buildRestartButton(), LinearLayout.LayoutParams(matchP, dp(60)))
         buttons.addView(buildGithubButton(), LinearLayout.LayoutParams(matchP, dp(60)))
         addSection(buttons, dp(14))
 
@@ -280,6 +284,7 @@ class TilePrefsActivity : Activity() {
             }
             bounceOnTouch(0.85f)
         }
+        syncBtnRef = syncBtn
 
         val rhythm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rhythmHeader = LinearLayout(this).apply {
@@ -501,6 +506,71 @@ class TilePrefsActivity : Activity() {
             catch (_: ActivityNotFoundException) {}
             dismiss()
         }
+
+    /** Кнопка «перезагрузки» в стиле меню: стеклянная плашка с иконкой синхронизации. */
+    private fun buildRestartButton(): TextView =
+        buildGlassButton("Перезапустить ритм", colAccent) { restartRhythm() }
+            .apply {
+                setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_sync, 0, 0, 0)
+                compoundDrawablePadding = dp(8)
+            }
+
+    /**
+     * Перезапуск вендорной ритмичной подсветки без root:
+     *  1) снимаем whitelist включённых приложений (у вендора stopSendLedParam);
+     *  2) через shell Shizuku дёргаем MEDIA_PAUSE / MEDIA_PLAY — AudioFlinger создаёт
+     *     свежую аудиосессию, к которой заново цепляется Dolby/LED-эффект;
+     *  3) ставим whitelist обратно (startSendLedParam+ flag 0x8).
+     */
+    private fun restartRhythm() {
+        if (restartJob?.isActive == true) return
+        ringRef.pulse()
+        Toast.makeText(this, "Перезапуск ритма…", Toast.LENGTH_SHORT).show()
+
+        restartJob = scope.launch {
+            val ctx = applicationContext
+            val count = withContext(Dispatchers.IO) {
+                val enabled = MusicLightManager.readStates(ctx)
+                    .filter { it.value }
+                    .keys
+                    .toList()
+                if (enabled.isEmpty()) return@withContext 0
+
+                enabled.forEach { MusicLightManager.setEnabled(ctx, it, false) }
+                delay(200)
+
+                if (LightsBinder.hasPermission()) {
+                    StripLight.shell(arrayOf("input", "keyevent", "127")) // MEDIA_PAUSE
+                    delay(250)
+                    StripLight.shell(arrayOf("input", "keyevent", "126")) // MEDIA_PLAY
+                    delay(200)
+                }
+
+                enabled.forEach {
+                    MusicLightManager.setEnabled(ctx, it, true)
+                    delay(120)
+                }
+                enabled.size
+            }
+
+            withContext(Dispatchers.Main) {
+                if (count > 0) {
+                    Toast.makeText(
+                        this@TilePrefsActivity,
+                        "Ритм перезапущен: $count",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    syncBtnRef?.let { loadMusicApps(musicContainer, it) }
+                } else {
+                    Toast.makeText(
+                        this@TilePrefsActivity,
+                        "Нет включённых приложений",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
 
     // ── Музыкальные приложения ───────────────────────────────────────────────
 
