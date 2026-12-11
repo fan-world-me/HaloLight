@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Visualizer (собственный ритм для Bluetooth-наушников); выдаётся через Shizuku -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Android 11+: видимость конкретных пакетов музыкальных приложений -->
     <queries>
@@ -62,6 +64,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="camera_rgb_ring_animation" />
+        </service>
+
+        <!-- Свой ритм кольца для Bluetooth-наушников (Visualizer) -->
+        <service
+            android:name=".BtRhythmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="camera_rgb_ring_bluetooth_rhythm" />
         </service>
 
         <provider
