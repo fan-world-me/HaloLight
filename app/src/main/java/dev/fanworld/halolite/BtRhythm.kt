@@ -226,19 +226,24 @@ class BtRhythmService : Service() {
             failViz("Ритм для Bluetooth: нет доступа к записи звука (RECORD_AUDIO)")
             return
         }
-        var v: Visualizer? = null
+        val v: Visualizer = try {
+            Visualizer(0)
+        } catch (e: Throwable) {
+            failViz("Ритм для Bluetooth: Visualizer недоступен (${e.javaClass.simpleName})")
+            return
+        }
         try {
-            v = Visualizer(0)
             v.setCaptureSize(CAPTURE_SIZE)
             if (v.setEnabled(true) != Visualizer.SUCCESS) {
                 throw IllegalStateException("enable failed")
             }
         } catch (e: Throwable) {
-            try { v?.release() } catch (_: Throwable) {}
+            try { v.release() } catch (_: Throwable) {}
             failViz("Ритм для Bluetooth: Visualizer недоступен (${e.javaClass.simpleName})")
             return
         }
-        val rate = Visualizer.getSamplingRate() / 1000
+        // getSamplingRate() — метод экземпляра, отдаёт миллигерцы
+        val rate = v.getSamplingRate() / 1000
         rateHz = if (rate > 0) rate else 44100
         viz = v
         frames.clear()
