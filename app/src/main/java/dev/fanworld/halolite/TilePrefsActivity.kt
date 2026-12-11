@@ -305,7 +305,13 @@ class TilePrefsActivity : Activity() {
         })
         addSection(rhythm, dp(22))
 
+        // ── Свой ритм для Bluetooth-наушников ──────────────────────────────
+        addSection(buildBtRhythmSection(), dp(22))
+
         loadMusicApps(musicContainer, syncBtn)
+
+        // если фича включена, а сервис после ребута/убийства не запущен — поднимаем
+        BtRhythmService.ensure(this)
 
         // ── Сборка и вход ──────────────────────────────────────────────────
         val scroll = ScrollView(this).apply {
@@ -675,6 +681,103 @@ class TilePrefsActivity : Activity() {
             }
             toggle.isEnabled = true
         }
+    }
+
+    // ── Свой ритм для Bluetooth-наушников ───────────────────────────────────
+
+    /**
+     * Переключатель + задержка. Вендорный ритм на A2DP залипает до ребута, поэтому на
+     * Bluetooth кольцом рулит сервис [BtRhythmService] (спектр через Visualizer).
+     */
+    @Suppress("DEPRECATION")
+    private fun buildBtRhythmSection(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(
+            text("Ритм для Bluetooth-наушников", 14f, colDim),
+            LinearLayout.LayoutParams(0, wrapC, 1f)
+        )
+        val sw = Switch(this).apply {
+            isChecked = BtRhythmPrefs.enabled(this@TilePrefsActivity)
+            thumbTintList = android.content.res.ColorStateList.valueOf(colAccent)
+            trackTintList = android.content.res.ColorStateList.valueOf(
+                Color.argb(80, 0x22, 0xD3, 0xEE)
+            )
+        }
+        head.addView(sw, LinearLayout.LayoutParams(wrapC, wrapC))
+        box.addView(head, LinearLayout.LayoutParams(matchP, wrapC))
+        box.addView(text("Свой ритм по звуку, когда системный на наушниках залипает", 12f, colDim).also {
+            (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4)
+        })
+
+        val delayRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val delayTv = TextView(this).apply {
+            textSize = 14f
+            setTextColor(colText)
+        }
+        fun showDelay() {
+            delayTv.text = "Задержка: ${BtRhythmPrefs.delayMs(this@TilePrefsActivity)} мс"
+        }
+        showDelay()
+        delayRow.addView(delayTv, LinearLayout.LayoutParams(0, wrapC, 1f))
+
+        fun stepButton(label: String, delta: Int): TextView {
+            val glass = GlassDrawable(den(), colAccent, dpf(22f), dpf(22f), dpf(4f))
+            return TextView(this).apply {
+                text = label
+                textSize = 20f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(colAccent)
+                background = glass
+                setOnClickListener {
+                    val v = BtRhythmPrefs.delayMs(this@TilePrefsActivity) + delta
+                    BtRhythmPrefs.setDelayMs(this@TilePrefsActivity, v)
+                    showDelay()
+                }
+                bounceOnTouch(0.9f, glass)
+            }
+        }
+        delayRow.addView(
+            stepButton("−", -BtRhythmPrefs.STEP_MS),
+            LinearLayout.LayoutParams(dp(48), dp(48))
+        )
+        delayRow.addView(
+            stepButton("+", BtRhythmPrefs.STEP_MS),
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) }
+        )
+        box.addView(delayRow, LinearLayout.LayoutParams(matchP, wrapC).apply { topMargin = dp(10) })
+
+        sw.setOnCheckedChangeListener { _, checked ->
+            BtRhythmPrefs.setEnabled(this, checked)
+            if (checked) {
+                ioScope.launch {
+                    val ok = BtRhythm.prepare(applicationContext)
+                    withContext(Dispatchers.Main) {
+                        if (ok) {
+                            BtRhythmService.ensure(this@TilePrefsActivity)
+                        } else {
+                            Toast.makeText(
+                                this@TilePrefsActivity,
+                                "Нужен Shizuku, чтобы выдать доступ к звуку",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            sw.isChecked = false
+                        }
+                    }
+                }
+            } else {
+                BtRhythmService.stop(applicationContext)
+            }
+        }
+        return box
     }
 
     // ── Хелпер ──────────────────────────────────────────────────────────────
